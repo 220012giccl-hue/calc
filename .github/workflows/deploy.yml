@@ -41,4 +41,4 @@ jobs:
             docker pull rehan853/calculator:latest
             docker stop calculator-container || true
             docker rm calculator-container || true
-            docker run -d --name calculator-container -p 80:5000 --restart always rehan853/calculator:latest
+            docker run -d --name calculator-container -p 5000:5000 --restart always rehan853/calculator:latest
