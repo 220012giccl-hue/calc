@@ -3,7 +3,7 @@ git init
 
 # Files add karein
 git add .
-git commit -m "Initial commit - BODMAS Calculator with Flask & Docker"
+ git commit -m "BODMAS Calculator"
 
 # GitHub se connect karein
 git branch -M main
