@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'  # Triggers on any tag starting with 'v' (e.g. v1, v1.0, v2-beta)
 
 jobs:
   build-and-push:
@@ -12,9 +14,16 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v3
 
-      - name: Set Short SHA
+      - name: Set Environment Variables
         id: vars
-        run: echo "SHORT_SHA=$(echo ${{ github.sha }} | cut -c1-7)" >> $GITHUB_ENV
+        run: |
+          echo "SHORT_SHA=$(echo ${{ github.sha }} | cut -c1-7)" >> $GITHUB_ENV
+          # If it's a tag, use the tag name. If it's a branch, use the SHORT_SHA.
+          if [[ $GITHUB_REF == refs/tags/* ]]; then
+            echo "DOCKER_TAG=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
+          else
+            echo "DOCKER_TAG=$(echo ${{ github.sha }} | cut -c1-7)" >> $GITHUB_ENV
+          fi
 
       - name: Login to Docker Hub
         uses: docker/login-action@v2
@@ -27,18 +36,23 @@ jobs:
         with:
           context: .
           push: true
-          # Push both 'latest' and a unique 'short-sha' tag
           tags: |
             rehan853/calculator:latest
             rehan853/calculator:${{ env.SHORT_SHA }}
+            rehan853/calculator:${{ env.DOCKER_TAG }}
 
   deploy:
     needs: build-and-push
     runs-on: ubuntu-latest
     steps:
-      - name: Set Short SHA (for deploy job)
-        id: vars
-        run: echo "SHORT_SHA=$(echo ${{ github.sha }} | cut -c1-7)" >> $GITHUB_ENV
+      - name: Set Environment Variables (for deploy job)
+        run: |
+          echo "SHORT_SHA=$(echo ${{ github.sha }} | cut -c1-7)" >> $GITHUB_ENV
+          if [[ $GITHUB_REF == refs/tags/* ]]; then
+            echo "DOCKER_TAG=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
+          else
+            echo "DOCKER_TAG=$(echo ${{ github.sha }} | cut -c1-7)" >> $GITHUB_ENV
+          fi
 
       - name: Deploy to VPS via SSH
         uses: appleboy/ssh-action@master
@@ -47,15 +61,15 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
-            # Pull the specific version tag
-            docker pull rehan853/calculator:${{ env.SHORT_SHA }}
+            # Pull the specific tag (Named tag or SHA ID)
+            docker pull rehan853/calculator:${{ env.DOCKER_TAG }}
             
             # Stop and remove old container
             docker stop calculator-container || true
             docker rm calculator-container || true
             
-            # Run the new specific version
-            docker run -d --name calculator-container -p 8099:8099 --restart always rehan853/calculator:${{ env.SHORT_SHA }}
+            # Run the specific tagged version
+            docker run -d --name calculator-container -p 8099:8099 --restart always rehan853/calculator:${{ env.DOCKER_TAG }}
             
-            # (Optional) Cleanup old unused images to save disk space
+            # Cleanup
             docker image prune -f
